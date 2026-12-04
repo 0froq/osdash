@@ -44,7 +44,7 @@ Preview (`cloudflare.config.ts`) needs the same secrets plus Access values; set 
 
 ## Local development
 
-Node **24.21.0**. Create `.env` (not committed):
+Node **24.23.0**. Create `.env` (not committed):
 
 ```env
 GITHUB_CLIENT_ID=...

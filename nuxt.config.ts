@@ -1,9 +1,18 @@
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { voidPlugin } from 'void'
 import { themePreferenceScript } from './app/theme'
 
+const rootDir = fileURLToPath(new URL('.', import.meta.url))
+
 export default defineNuxtConfig({
   compatibilityDate: '2026-10-19',
+
+  // Official Nuxt integration: nuxi typecheck resolves @schema from here.
+  // The file is created only when a real void/db schema exists.
+  alias: {
+    '@schema': resolve(rootDir, 'db/schema.ts'),
+  },
 
   build: { transpile: ['@froq/ui'] },
 
@@ -36,6 +45,7 @@ export default defineNuxtConfig({
 
   nitro: {
     externals: { external: ['miniflare', 'rolldown'] },
+    modules: ['void/nitro'],
     preset: 'cloudflare-module',
     cloudflare: {
       nodeCompat: true,
