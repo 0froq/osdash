@@ -22,7 +22,7 @@
 - 测试配置在 `tooling/vite.config.ts`，命令是 `vp run test`。不要在仓库根加一份 Nuxt 不会读的 Vite 配置。
 - Lint 用 Oxlint（`.oxlintrc.json`），格式化用 Oxfmt（`.oxfmtrc.json`）。脚本显式传入配置路径。
 - `simple-git-hooks` + `lint-staged`。
-- Node 24.21.0，写在 `.node-version` 和 `mise.toml`。`engines` 是 `^24.21.0 || >=26.0.0`。
+- Node 24.23.0，写在 `.node-version` 和 `mise.toml`。`engines` 是 `^24.22.0 || >=26.12.0`，和 `void` 1.13.1 的 CLI 一致。
 - 不使用 ESLint，不运行 wrangler 命令。`wrangler` 留在 devDependency 里，是因为预览适配和 Nitro 的 Cloudflare 预设会读它的配置类型；命令本身不要用。
 
 ## 部署
@@ -42,10 +42,10 @@
 | 构建命令 | 留空 | 留空 |
 | 部署命令 | `pnpm exec void deploy --platform cloudflare` | `pnpm preview:deploy` |
 | 根目录 | `/` | `/` |
-| 构建环境变量 | `NODE_VERSION=24.21.0`、`CF_ACCESS_CLIENT_ID`、`CF_ACCESS_CLIENT_SECRET` | `NODE_VERSION=24.21.0` |
+| 构建环境变量 | `NODE_VERSION=24.23.0`、`CF_ACCESS_CLIENT_ID`、`CF_ACCESS_CLIENT_SECRET` | `NODE_VERSION=24.23.0` |
 
 - 构建命令留空：`void deploy` 自己跑 `inference.build`，`pnpm preview:deploy` 自己先 `pnpm build`，填了会构建两次。
-- 凭据：Workers Builds 在构建环境注入 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`。Void 1.1.12 的 `ensureCloudflareAuthentication` 看到 `CLOUDFLARE_API_TOKEN` 就直接用，不跑 whoami/login；`WORKERS_CI` 在它内置的 ci-info 里被识别成 CI，走非交互路径。account 优先读 `void.lock.json` / 配置里的 `account_id`，再读 `CLOUDFLARE_ACCOUNT_ID`。
+- 凭据：Workers Builds 在构建环境注入 `CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`。Void 1.13.1 的 `ensureCloudflareAuthentication` 在 `acceptApiToken` 时看到 `CLOUDFLARE_API_TOKEN` 就直接用，不跑 whoami/login；`WORKERS_CI` 在它内置的 ci-info 里被识别成 CI，走非交互路径。account 优先读 `void.lock.json` / 配置里的 `account_id`，再读 `CLOUDFLARE_ACCOUNT_ID`。
 - Access 探活：Void 的 `/__void/ready` 探活读 `CF_ACCESS_CLIENT_ID` + `CF_ACCESS_CLIENT_SECRET`，发 `CF-Access-Client-Id` / `CF-Access-Client-Secret` 头，优先于 `CF_ACCESS_TOKEN`（本地用 `cloudflared access token`）。service token 要被探活目标（Worker Version 的预览 URL）前面的 Access 应用放行，policy action 用 Service Auth。Void 没有跳过探活的开关。这两个值放构建环境变量（Build variables），不要放 Worker 运行时变量。
 - Worker 运行时 secret（`GITHUB_TOKEN`、`ACCESS_TEAM_DOMAIN`、`ACCESS_AUD`）已经用 `void secret put` 写过；`cf previews deploy` 的预览也需要这三个值。
 - `void.lock.json` 已提交：里面是第一次真实 `void deploy` 写出的 account id 和 `CACHE` 的 KV namespace id。Workers Builds 是干净 checkout，要靠它复用同一个 namespace。
@@ -58,7 +58,7 @@ GitHub Actions 的 `check.yml` 只跑 check 和 test。
 依据（2026-10-19 读到的文档，不是这次仓库里跑通过的部署）：
 
 - [Supported App Types](https://void.cloud/guide/app-types)：`inference.appType` 可以是 `"void"`、`"framework"`、`"spa"`、`"static"`。Nuxt 属于 meta-framework，对应 `"framework"`。`"static"` 只上传静态文件，没有 Worker。
-- [Nuxt integration](https://void.cloud/integrations/frameworks/nuxt)：Nitro `preset: 'cloudflare-module'`，开发时 `nitro.cloudflare.dev.configPath` 指向 `./.void-wrangler.jsonc`。`vite` 里加 `voidPlugin()`。绑定从 `event.context.cloudflare.env` 读。
+- [Nuxt integration](https://void.cloud/integrations/frameworks/nuxt)：Nitro `preset: 'cloudflare-module'`，`nitro.modules` 含 `void/nitro`，顶层 alias `@schema` 指向 `db/schema.ts`（文件还没有，不建 D1）。开发时 `nitro.cloudflare.dev.configPath` 指向 `./.void-wrangler.jsonc`。`vite` 里加 `voidPlugin()`。绑定从 `event.context.cloudflare.env` 读。
 - [Config](https://void.cloud/reference/config)：`inference.bindings.kv` 接受 `true`（默认名 `KV`）或字符串自定义名。这里写成 `'CACHE'`。`kv_namespaces` 这类带 id 的数组放在 `cloudflare` 里；id 要等 Void 第一次部署写进 `void.lock.json`。没有真实部署，所以这里不编一个 namespace id。
 - [Environment variables](https://void.cloud/guide/env-vars)：secret 在根目录 `env.ts` 用 `defineEnv` 声明。没有 `VITE_` 前缀的键是服务端值。生产用 `void secret put GITHUB_TOKEN`、`void secret put ACCESS_TEAM_DOMAIN`、`void secret put ACCESS_AUD`，不要写进 `void.config.ts` 的 `vars`。本地值放 `.env`，`.env` 不进 git，也不会被 deploy 上传。
 - [cf programmatic config](https://developers.cloudflare.com/cf/projects/cloudflare-config/)：会跑代码的 Worker 需要 `entrypoint`。KV 用 `bindings.kv()`，secret 用 `bindings.secret()`，都挂在 `worker.env` 下。预览适配器因此声明了 `CACHE` 和 `GITHUB_TOKEN`，入口指向 Nitro `cloudflare-module` 的 `.output/server/index.mjs`。`assets.notFoundHandling: 'none'`、`runWorkerFirst: true`，让 server route 由 Worker 处理。
